@@ -1,41 +1,149 @@
-import React from 'react';
-import { ScrollView, View, Text, StatusBar, StyleSheet } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { BackHandler, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { totals } from './src/totals';
+import { categories, parseAmount, byCategory } from './src/transactions';
 
-const money = paisa => 'NPR ' + (paisa / 100).toFixed(2);
+import { MonthBar, DateField } from './src/Calendar';
+import { localDate, monthly } from './src/dates';
 
-export default function App() {
-  const { income, expense, balance } = totals([]);
+const tabs = ['Home', 'History', 'Add', 'Reports', 'Settings'];
+const money = value => 'NPR ' + (value / 100).toFixed(2);
+const teal = '#0F766E';
+
+function Choice({ label, active, onPress, tab }) {
   return (
-    <ScrollView style={s.page} contentContainerStyle={s.content}>
-      <StatusBar barStyle="dark-content" />
-      <Text style={s.label}>EXPENSE TRACKER</Text>
-      <Text style={s.heading}>Overview</Text>
-      <View style={s.card}>
-        <Text style={s.caption}>Total balance</Text>
-        <Text adjustsFontSizeToFit numberOfLines={1} style={s.balance}>{money(balance)}</Text>
-        <View style={s.row}>
-          <View><Text style={s.caption}>Income</Text><Text style={s.value}>{money(income)}</Text></View>
-          <View><Text style={s.caption}>Expenses</Text><Text style={s.value}>{money(expense)}</Text></View>
-        </View>
-      </View>
-      <Text style={s.section}>Recent transactions</Text>
-      <Text style={s.empty}>No transactions yet</Text>
-    </ScrollView>
+    <Pressable accessibilityRole={tab ? 'tab' : 'button'} accessibilityState={{selected:active}}
+      onPress={onPress} style={({pressed}) => [s.choice, tab && s.tab,
+        active && s.active, pressed && {opacity:0.65}]}>
+      <Text style={[s.label, tab && {fontSize:12}, active && s.white]}>{label}</Text>
+    </Pressable>
   );
 }
 
+function TypePicker({ type, select }) {
+  return <View style={s.row}>
+    {['expense','income'].map(item => <Choice key={item} label={item === 'expense' ? 'Expense' : 'Income'}
+      active={type === item} onPress={() => select(item)} />)}
+  </View>;
+}
+
+function Entry({ save, month }) {
+  const [date, setDate] = useState(() => localDate().startsWith(month) ? localDate() : month + '-01');
+  const [type, setType] = useState('expense');
+  const [category, setCategory] = useState('Food');
+  const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const [error, setError] = useState(false);
+  function submit() {
+    const paisa = parseAmount(amount);
+    if (!paisa) return setError(true);
+    save({date, type, category, paisa, note:note.trim(), createdAt:new Date().toISOString()});
+  }
+  return <>
+    <TypePicker type={type} select={next => {
+      if (next !== type) { setType(next); setCategory(categories[next][0]); }
+    }} />
+    <Text style={s.heading}>Amount in NPR</Text>
+    <TextInput style={s.input} accessibilityLabel="Amount in NPR" keyboardType="decimal-pad"
+      placeholder="0.00" placeholderTextColor="#64748B" value={amount}
+      onChangeText={v => {setAmount(v); setError(false);}} />
+    {error && <Text accessibilityLiveRegion="polite" style={s.expense}>Enter a positive amount with up to 10 digits and 2 decimal places.</Text>}
+    <Text style={s.heading}>Transaction date</Text>
+    <DateField date={date} select={setDate}/>
+    <Text style={s.heading}>Category</Text>
+    <View style={s.row}>{categories[type].map(c =>
+      <Choice key={c} label={c} active={c === category} onPress={() => setCategory(c)} />)}</View>
+    <Text style={s.heading}>Note (optional)</Text>
+    <TextInput style={s.input} accessibilityLabel="Note" value={note} onChangeText={setNote} maxLength={160} />
+    <Text style={s.meta}>Entries disappear when the app restarts.</Text>
+    <Choice label={'Add ' + type} active onPress={submit} />
+  </>;
+}
+
+function Summary({ records }) {
+  const result = totals(records);
+  return <>
+    <View style={s.hero}>
+      <Text style={s.white}>Monthly balance</Text>
+      <Text adjustsFontSizeToFit numberOfLines={1} style={[s.title,s.white]}>{money(result.balance)}</Text>
+    </View>
+    <View style={s.row}>{['income','expense'].map(type =>
+      <View key={type} style={[s.card,{flex:1}]}>
+        <Text>{type === 'income' ? 'Income' : 'Expenses'}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[s.amount,s[type]]}>{money(result[type])}</Text>
+      </View>)}</View>
+    <Text style={s.heading}>Recent transactions</Text>
+  </>;
+}
+
+function List({ rows }) {
+  if (!rows.length) return <Text style={s.card}>No transactions yet</Text>;
+  return rows.map(row => <View key={row.createdAt || row.category} style={[s.card,s.row]}>
+    <View style={{flex:1}}>
+      <Text style={s.label}>{row.category}</Text>
+      {row.createdAt && <Text style={s.meta}>{row.date}</Text>}
+      {!!row.note && <Text>{row.note}</Text>}
+    </View>
+    <Text style={[s.amount,s[row.type]]}>{row.type === 'expense' ? '−' : row.type ? '+' : ''}{money(row.paisa)}</Text>
+  </View>);
+}
+
+export default function App() {
+  const [tab, go] = useState('Home');
+  const [allRecords, setRecords] = useState([]);
+  const [month, setMonth] = useState(() => localDate().slice(0,7));
+  const records = monthly(allRecords, month);
+  const [type, select] = useState('expense');
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (tab === 'Home') return false;
+      go('Home');
+      return true;
+    });
+    return () => sub.remove();
+  }, [tab]);
+  return <View style={s.page}>
+    <StatusBar barStyle="dark-content" />
+    <ScrollView key={tab} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
+      <Text style={s.brand}>EXPENSE TRACKER</Text>
+      <Text style={s.title}>{tab === 'Home' ? 'Overview' : tab === 'Add' ? 'New transaction' : tab}</Text>
+      {['Home','History','Reports'].includes(tab) && <MonthBar month={month} change={setMonth}/>}
+      {tab === 'Home' && <><Summary records={records}/><List rows={records.slice(0,5)}/></>}
+      {tab === 'History' && <List rows={records}/>}
+      {tab === 'Add' && <Entry month={month} save={row => {setMonth(row.date.slice(0,7)); setRecords(old => [row,...old]); go('Home');}}/>}
+      {tab === 'Reports' && <>
+        <TypePicker type={type} select={select}/>
+        <Text style={s.heading}>Totals by category</Text>
+        <List rows={byCategory(records,type)}/>
+      </>}
+      {tab === 'Settings' && <>
+        <Text style={s.card}>Currency · Nepalese rupee (NPR)</Text>
+        <Text style={s.card}>Temporary storage · Entries are cleared on restart.</Text>
+      </>}
+    </ScrollView>
+    <View style={s.nav}>{tabs.map(item => <Choice tab key={item} label={item}
+      active={item === tab} onPress={() => go(item)}/>)}</View>
+  </View>;
+}
+
 const s = StyleSheet.create({
-  page: { backgroundColor: '#F8FAFC' },
-  content: { padding: 22, paddingTop: (StatusBar.currentHeight || 0) + 32 },
-  label: { color: '#0F766E', fontWeight: '700', letterSpacing: 2 },
-  heading: { color: '#0F172A', fontWeight: '700', fontSize: 32, marginVertical: 16 },
-  card: { backgroundColor: '#115E59', padding: 22, borderRadius: 24 },
-  caption: { color: '#CCFBF1', marginBottom: 6 },
-  balance: { color: 'white', fontSize: 36, fontWeight: '700' },
-  row: { flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12,
-    marginTop: 22, paddingTop: 18, borderTopColor: '#40807B', borderTopWidth: 1 },
-  value: { color: 'white', fontWeight: '600', fontSize: 16 },
-  section: { marginTop: 32, fontSize: 19, fontWeight: '700', color: '#0F172A' },
-  empty: { marginTop: 16, backgroundColor: 'white', padding: 32, textAlign: 'center', color: '#475569', borderRadius: 16 }
+  page:{flex:1,backgroundColor:'#F1F5F9',paddingTop:StatusBar.currentHeight || 0},
+  content:{padding:18,gap:12},
+  brand:{color:teal,fontWeight:'700',letterSpacing:2},
+  title:{fontSize:32,fontWeight:'800',color:'#0F172A'},
+  heading:{fontSize:18,fontWeight:'700',marginTop:10},
+  row:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8},
+  hero:{backgroundColor:'#115E59',padding:22,borderRadius:22,gap:8},
+  white:{color:'white'},
+  card:{backgroundColor:'white',borderRadius:16,padding:14,gap:6},
+  amount:{fontWeight:'700',fontSize:16},
+  income:{color:teal},expense:{color:'#BE123C'},
+  meta:{color:'#475569',lineHeight:20},
+  choice:{backgroundColor:'white',borderRadius:14,minHeight:48,paddingHorizontal:14,alignItems:'center',justifyContent:'center'},
+  label:{color:'#134E4A',fontWeight:'700'},
+  active:{backgroundColor:teal},
+  input:{color:'#0F172A',backgroundColor:'white',borderRadius:14,padding:14,fontSize:18},
+  nav:{flexDirection:'row',backgroundColor:'white',padding:6,paddingBottom:48},
+  tab:{flex:1,paddingHorizontal:0}
 });
+
