@@ -1,0 +1,11 @@
+{
+  "expo": {
+    "name": "Expense Tracker",
+    "slug": "expense-tracker",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "platforms": ["android"],
+    "android": { "package": "com.govinda.expensetracker", "allowBackup": false },
+    "updates": { "enabled": false }
+  }
+}
