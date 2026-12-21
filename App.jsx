@@ -6,6 +6,8 @@ import { categories, parseAmount, byCategory } from './src/transactions';
 import { MonthBar, DateField } from './src/Calendar';
 import { localDate, monthly } from './src/dates';
 
+import { TransactionProvider, useTransactions } from './src/TransactionContext';
+
 const tabs = ['Home', 'History', 'Add', 'Reports', 'Settings'];
 const money = value => 'NPR ' + (value / 100).toFixed(2);
 const teal = '#0F766E';
@@ -46,17 +48,24 @@ function CategoryDropdown({ options, value, onSelect }) {
   </View>;
 }
 
-function Entry({ save, month }) {
+function Entry({ saved, month }) {
+  const { add, saving } = useTransactions();
+  const [saveFailed, setSaveFailed] = useState(false);
   const [date, setDate] = useState(() => localDate().startsWith(month) ? localDate() : month + '-01');
   const [type, setType] = useState('expense');
   const [category, setCategory] = useState('Food');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState(false);
-  function submit() {
+  async function submit() {
     const paisa = parseAmount(amount);
     if (!paisa) return setError(true);
-    save({date, type, category, paisa, note:note.trim(), createdAt:new Date().toISOString()});
+    setSaveFailed(false);
+    try {
+      if (await add({date, type, category, paisa, note:note.trim(), createdAt:new Date().toISOString()})) saved(date);
+    } catch {
+      setSaveFailed(true);
+    }
   }
   return <>
     <TypePicker type={type} select={next => {
@@ -73,8 +82,9 @@ function Entry({ save, month }) {
     <CategoryDropdown key={type} options={categories[type]} value={category} onSelect={setCategory} />
     <Text style={s.heading}>Note (optional)</Text>
     <TextInput style={s.input} accessibilityLabel="Note" value={note} onChangeText={setNote} maxLength={160} />
-    <Text style={s.meta}>Entries disappear when the app restarts.</Text>
-    <Choice label={'Add ' + type} active onPress={submit} />
+    {saveFailed && <Text accessibilityRole="alert" style={s.expense}>Could not save. Check available storage and try again.</Text>}
+    {saving ? <Text style={s.meta}>Saving...</Text> :
+    <Choice label={'Add ' + type} active onPress={submit} />}
   </>;
 }
 
@@ -96,7 +106,7 @@ function Summary({ records }) {
 
 function List({ rows }) {
   if (!rows.length) return <Text style={s.card}>No transactions yet</Text>;
-  return rows.map(row => <View key={row.createdAt || row.category} style={[s.card,s.row]}>
+  return rows.map(row => <View key={row.id || row.category} style={[s.card,s.row]}>
     <View style={{flex:1}}>
       <Text style={s.label}>{row.category}</Text>
       {row.createdAt && <Text style={s.meta}>{row.date}</Text>}
@@ -107,20 +117,25 @@ function List({ rows }) {
 }
 
 export default function App() {
+  return <TransactionProvider><Tracker /></TransactionProvider>;
+}
+
+function Tracker() {
   const [tab, go] = useState('Home');
-  const [allRecords, setRecords] = useState([]);
+  const { records: allRecords, saving } = useTransactions();
   const [month, setMonth] = useState(() => localDate().slice(0,7));
   const records = monthly(allRecords, month);
   const [type, select] = useState('expense');
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (saving) return true;
       if (tab === 'Home') return false;
       go('Home');
       return true;
     });
     return () => sub.remove();
-  }, [tab]);
-  return <View style={s.page}>
+  }, [tab, saving]);
+  return <View pointerEvents={saving ? "none" : "auto"} style={s.page}>
     <StatusBar barStyle="dark-content" />
     <ScrollView key={tab} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
       <Text style={s.brand}>EXPENSE TRACKER</Text>
@@ -128,7 +143,7 @@ export default function App() {
       {['Home','History','Reports'].includes(tab) && <MonthBar month={month} change={setMonth}/>}
       {tab === 'Home' && <><Summary records={records}/><List rows={records.slice(0,5)}/></>}
       {tab === 'History' && <List rows={records}/>}
-      {tab === 'Add' && <Entry month={month} save={row => {setMonth(row.date.slice(0,7)); setRecords(old => [row,...old]); go('Home');}}/>}
+      {tab === 'Add' && <Entry month={month} saved={date => {setMonth(date.slice(0,7)); go('Home');}}/>}
       {tab === 'Reports' && <>
         <TypePicker type={type} select={select}/>
         <Text style={s.heading}>Totals by category</Text>
@@ -136,7 +151,7 @@ export default function App() {
       </>}
       {tab === 'Settings' && <>
         <Text style={s.card}>Currency · Nepalese rupee (NPR)</Text>
-        <Text style={s.card}>Temporary storage · Entries are cleared on restart.</Text>
+        <Text style={s.card}>Stored on this device only. Clearing app data or uninstalling removes your transactions.</Text>
       </>}
     </ScrollView>
     <View style={s.nav}>{tabs.map(item => <Choice tab key={item} label={item}
@@ -168,4 +183,5 @@ const s = StyleSheet.create({
   nav:{flexDirection:'row',backgroundColor:'white',padding:6,paddingBottom:48},
   tab:{flex:1,paddingHorizontal:0}
 });
+
 
