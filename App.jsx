@@ -27,6 +27,25 @@ function TypePicker({ type, select }) {
   </View>;
 }
 
+function CategoryDropdown({ options, value, onSelect }) {
+  const [open, setOpen] = useState(false);
+  return <View style={s.dropdown}>
+    <Pressable accessibilityRole="combobox" accessibilityLabel={'Category, ' + value}
+      accessibilityState={{expanded:open}} style={s.option} onPress={() => setOpen(!open)}>
+      <Text style={s.label}>{value}</Text>
+      <Text style={s.label}>{open ? '▲' : '▼'}</Text>
+    </Pressable>
+    {open && options.map(item => (
+      <Pressable key={item} accessibilityRole="button" accessibilityState={{selected:item === value}}
+        style={({pressed}) => [s.option, s.divider, (pressed || item === value) && s.highlight]}
+        onPress={() => { onSelect(item); setOpen(false); }}>
+        <Text style={s.label}>{item}</Text>
+        {item === value && <Text style={s.income}>✓</Text>}
+      </Pressable>
+    ))}
+  </View>;
+}
+
 function Entry({ save, month }) {
   const [date, setDate] = useState(() => localDate().startsWith(month) ? localDate() : month + '-01');
   const [type, setType] = useState('expense');
@@ -51,8 +70,7 @@ function Entry({ save, month }) {
     <Text style={s.heading}>Transaction date</Text>
     <DateField date={date} select={setDate}/>
     <Text style={s.heading}>Category</Text>
-    <View style={s.row}>{categories[type].map(c =>
-      <Choice key={c} label={c} active={c === category} onPress={() => setCategory(c)} />)}</View>
+    <CategoryDropdown key={type} options={categories[type]} value={category} onSelect={setCategory} />
     <Text style={s.heading}>Note (optional)</Text>
     <TextInput style={s.input} accessibilityLabel="Note" value={note} onChangeText={setNote} maxLength={160} />
     <Text style={s.meta}>Entries disappear when the app restarts.</Text>
@@ -127,6 +145,10 @@ export default function App() {
 }
 
 const s = StyleSheet.create({
+  dropdown:{backgroundColor:'white',borderRadius:14,overflow:'hidden'},
+  option:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',minHeight:48,paddingHorizontal:16},
+  divider:{borderTopWidth:1,borderTopColor:'#F1F5F9'},
+  highlight:{backgroundColor:'#CCFBF1'},
   page:{flex:1,backgroundColor:'#F1F5F9',paddingTop:StatusBar.currentHeight || 0},
   content:{padding:18,gap:12},
   brand:{color:teal,fontWeight:'700',letterSpacing:2},
