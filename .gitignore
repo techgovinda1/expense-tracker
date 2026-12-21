@@ -8,3 +8,7 @@ ios/
 *.jks
 .env*
 *.log
+credentials.json
+*.keystore
+expense-tracker-*.json
+expense-tracker-*.csv

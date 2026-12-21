@@ -1,0 +1,17 @@
+# Only send application source and build metadata.
+/*
+!/App.jsx
+!/index.js
+!/app.json
+!/eas.json
+!/package.json
+!/package-lock.json
+!/assets/
+!/src/
+*.keystore
+*.jks
+.env*
+*.apk
+*.aab
+*.csv
+credentials.json
