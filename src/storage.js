@@ -29,3 +29,15 @@ async function insertRecord(storage, data) {
   return row;
 }
 module.exports = {loadRecords, insertRecord};
+
+async function updateRecord(storage, original, changes) {
+  const row = {...original, ...changes, id:original.id, createdAt:original.createdAt};
+  validate(row);
+  await storage.setItem(prefix + row.id, JSON.stringify(row));
+  return row;
+}
+async function deleteRecord(storage, row) {
+  await storage.removeItem(prefix + row.id);
+}
+module.exports.updateRecord = updateRecord;
+module.exports.deleteRecord = deleteRecord;

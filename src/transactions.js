@@ -19,3 +19,12 @@ function byCategory(records, type) {
 }
 
 module.exports = { categories, parseAmount, byCategory };
+
+function historyRows(records, {query, type, from, to}) {
+  const needle = query.trim().toLowerCase();
+  return records.filter(row => (!from || row.date >= from) && (!to || row.date <= to)
+    && (type === 'all' || row.type === type)
+    && [row.category, row.note].some(text => text.toLowerCase().includes(needle)))
+    .sort((a,b) => b.date.localeCompare(a.date));
+}
+module.exports.historyRows = historyRows;

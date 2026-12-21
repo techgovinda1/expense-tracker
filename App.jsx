@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { BackHandler, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Modal, BackHandler, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { totals } from './src/totals';
-import { categories, parseAmount, byCategory } from './src/transactions';
+import { categories, parseAmount, historyRows, byCategory } from './src/transactions';
 
 import { MonthBar, DateField } from './src/Calendar';
-import { localDate, monthly } from './src/dates';
+import { localDate, days, monthly } from './src/dates';
 
 import { TransactionProvider, useTransactions } from './src/TransactionContext';
 
@@ -48,21 +48,21 @@ function CategoryDropdown({ options, value, onSelect }) {
   </View>;
 }
 
-function Entry({ saved, month }) {
-  const { add, saving } = useTransactions();
+function Entry({ saved, month, original }) {
+  const { save, saving } = useTransactions();
   const [saveFailed, setSaveFailed] = useState(false);
-  const [date, setDate] = useState(() => localDate().startsWith(month) ? localDate() : month + '-01');
-  const [type, setType] = useState('expense');
-  const [category, setCategory] = useState('Food');
-  const [amount, setAmount] = useState('');
-  const [note, setNote] = useState('');
+  const [date, setDate] = useState(() => original?.date ?? (localDate().startsWith(month) ? localDate() : month + '-01'));
+  const [type, setType] = useState(original?.type ?? 'expense');
+  const [category, setCategory] = useState(original?.category ?? 'Food');
+  const [amount, setAmount] = useState(original ? (original.paisa / 100).toFixed(2) : '');
+  const [note, setNote] = useState(original?.note ?? '');
   const [error, setError] = useState(false);
   async function submit() {
     const paisa = parseAmount(amount);
     if (!paisa) return setError(true);
     setSaveFailed(false);
     try {
-      if (await add({date, type, category, paisa, note:note.trim(), createdAt:new Date().toISOString()})) saved(date);
+      if (await save({date, type, category, paisa, note:note.trim(), createdAt:new Date().toISOString()}, original)) saved(date);
     } catch {
       setSaveFailed(true);
     }
@@ -84,7 +84,7 @@ function Entry({ saved, month }) {
     <TextInput style={s.input} accessibilityLabel="Note" value={note} onChangeText={setNote} maxLength={160} />
     {saveFailed && <Text accessibilityRole="alert" style={s.expense}>Could not save. Check available storage and try again.</Text>}
     {saving ? <Text style={s.meta}>Saving...</Text> :
-    <Choice label={'Add ' + type} active onPress={submit} />}
+    <Choice label={original ? 'Save changes' : 'Add ' + type} active onPress={submit} />}
   </>;
 }
 
@@ -104,23 +104,86 @@ function Summary({ records }) {
   </>;
 }
 
-function List({ rows }) {
+function List({ rows, open }) {
   if (!rows.length) return <Text style={s.card}>No transactions yet</Text>;
-  return rows.map(row => <View key={row.id || row.category} style={[s.card,s.row]}>
+  const Card = open ? Pressable : View;
+  return rows.map(row => <Card onPress={open ? () => open(row) : undefined} accessibilityRole={open ? "button" : undefined} key={row.id || row.category} style={[s.card,s.row]}>
     <View style={{flex:1}}>
       <Text style={s.label}>{row.category}</Text>
       {row.createdAt && <Text style={s.meta}>{row.date}</Text>}
       {!!row.note && <Text>{row.note}</Text>}
     </View>
     <Text style={[s.amount,s[row.type]]}>{row.type === 'expense' ? '−' : row.type ? '+' : ''}{money(row.paisa)}</Text>
-  </View>);
+  </Card>);
 }
 
+function History({ records, month, change, open }) {
+  const [query, search] = useState('');
+  const [type, filter] = useState('all');
+  const [range, setRange] = useState(null);
+  const invalid = range && range.from > range.to;
+  const rows = historyRows(range ? records : monthly(records, month), {query,type,...range});
+  return <>
+    <View style={s.row}>
+      <Choice label="Month" active={!range} onPress={() => setRange(null)}/>
+      <Choice label="Date range" active={!!range} onPress={() =>
+        setRange(range || {from:month+'-01', to:days(month).at(-1)})}/>
+    </View>
+    {range ? <>
+      <Text style={s.label}>From</Text>
+      <DateField date={range.from} select={from => setRange({...range,from})}/>
+      <Text style={s.label}>Through</Text>
+      <DateField date={range.to} select={to => setRange({...range,to})}/>
+    </> : <MonthBar month={month} change={change}/>}
+    <TextInput style={s.input} value={query} onChangeText={search} placeholderTextColor="#64748B"
+      placeholder="Search category or note" accessibilityLabel="Search history"/>
+    <View style={s.row}>
+      {['all','income','expense'].map(item => <Choice key={item} active={type === item}
+        label={item[0].toUpperCase()+item.slice(1)} onPress={() => filter(item)}/>)}
+    </View>
+    {invalid ? <Text style={s.expense}>End date must be on or after the start date.</Text>
+      : rows.length ? <List rows={rows} open={open}/> : <Text style={s.card}>No matching transactions</Text>}
+  </>;
+}
+
+function Details({ row, close, saved }) {
+  const { remove, saving } = useTransactions();
+  const [editing, edit] = useState(false);
+  function confirm() {
+    Alert.alert('Delete transaction?', row.date + ' · ' + row.category + ' · ' + money(row.paisa) + '\nThis cannot be undone.', [
+      {text:'Cancel', style:'cancel'},
+      {text:'Delete', style:'destructive', onPress:async () => {
+        try { if (await remove(row)) close(); }
+        catch { Alert.alert('Could not delete transaction', 'Please try again.'); }
+      }}
+    ]);
+  }
+  function back() {
+    if (!saving) editing ? edit(false) : close();
+  }
+  return <Modal visible onRequestClose={back} animationType="slide">
+    <View style={s.page} pointerEvents={saving ? 'none' : 'auto'}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content,{paddingBottom:80}]}>
+        <Choice label={editing ? 'Cancel edit' : 'Back'} onPress={back}/>
+        <Text style={s.title}>{editing ? 'Edit transaction' : 'Transaction details'}</Text>
+        {editing ? <Entry original={row} month={row.date.slice(0,7)} saved={saved}/> : <>
+          <Text style={s.heading}>{row.type === 'income' ? 'Income' : 'Expense'}</Text>
+          <List rows={[row]}/>
+          <Choice label="Edit transaction" active onPress={() => edit(true)}/>
+          <Pressable accessibilityRole="button" style={s.choice} onPress={confirm}>
+            <Text style={s.expense}>Delete transaction</Text>
+          </Pressable>
+        </>}
+      </ScrollView>
+    </View>
+  </Modal>;
+}
 export default function App() {
   return <TransactionProvider><Tracker /></TransactionProvider>;
 }
 
 function Tracker() {
+  const [selected, open] = useState(null);
   const [tab, go] = useState('Home');
   const { records: allRecords, saving } = useTransactions();
   const [month, setMonth] = useState(() => localDate().slice(0,7));
@@ -136,13 +199,17 @@ function Tracker() {
     return () => sub.remove();
   }, [tab, saving]);
   return <View pointerEvents={saving ? "none" : "auto"} style={s.page}>
+    {selected && <Details row={selected} close={() => open(null)} saved={date => {
+      open(null);
+      if (date.slice(0,7) !== month) {setMonth(date.slice(0,7)); go("Home");}
+    }}/>}
     <StatusBar barStyle="dark-content" />
     <ScrollView key={tab} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
       <Text style={s.brand}>EXPENSE TRACKER</Text>
       <Text style={s.title}>{tab === 'Home' ? 'Overview' : tab === 'Add' ? 'New transaction' : tab}</Text>
-      {['Home','History','Reports'].includes(tab) && <MonthBar month={month} change={setMonth}/>}
-      {tab === 'Home' && <><Summary records={records}/><List rows={records.slice(0,5)}/></>}
-      {tab === 'History' && <List rows={records}/>}
+      {['Home','Reports'].includes(tab) && <MonthBar month={month} change={setMonth}/>}
+      {tab === 'Home' && <><Summary records={records}/><List rows={records.slice(0,5)} open={open}/></>}
+      {tab === 'History' && <History records={allRecords} month={month} change={setMonth} open={open}/>}
       {tab === 'Add' && <Entry month={month} saved={date => {setMonth(date.slice(0,7)); go('Home');}}/>}
       {tab === 'Reports' && <>
         <TypePicker type={type} select={select}/>
@@ -183,5 +250,6 @@ const s = StyleSheet.create({
   nav:{flexDirection:'row',backgroundColor:'white',padding:6,paddingBottom:48},
   tab:{flex:1,paddingHorizontal:0}
 });
+
 
 
