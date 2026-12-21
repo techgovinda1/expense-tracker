@@ -4,6 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { loadRecords, insertRecord, updateRecord, deleteRecord } from './storage';
 
 import { loadCatalog, changeCatalog, displayRecords } from './catalog';
+import { snapshot, openStore, replaceStore } from './backup';
 const Transactions = createContext(null);
 export const useTransactions = () => useContext(Transactions);
 
@@ -15,11 +16,14 @@ export function TransactionProvider({children}) {
   const [failed, setFailed] = useState(false);
   const [attempt, retry] = useState(0);
   const [saving, setSaving] = useState(false);
+  const store = useRef(null);
   const busy = useRef(false);
   useEffect(() => {
     let live = true;
-    loadCatalog(AsyncStorage).then(async list => {
-      const rows = await loadRecords(AsyncStorage,list);
+    openStore(AsyncStorage).then(async db => {
+      const list = await loadCatalog(db);
+      const rows = await loadRecords(db,list);
+      if (live) store.current = db;
       if (live) setCatalog(list);
       if (live) setRecords(rows);
     }).catch(() => { if (live) setFailed(true); });
@@ -39,9 +43,22 @@ export function TransactionProvider({children}) {
     }
   }
 
+  async function restore(data) {
+    let warning = false;
+    const done = await commit(async () => {
+      const result = await replaceStore(AsyncStorage,data);
+      store.current = result.store;
+      setRecords(result.rows);
+      setCatalog(data.catalog);
+      warning = result.cleanupFailed;
+    });
+    if (!done) throw Error("Busy");
+    return warning;
+  }
+
   function manage(item,deleting) {
     return commit(async () => {
-      const next = await changeCatalog(AsyncStorage,catalog,records,item,deleting);
+      const next = await changeCatalog(store.current,catalog,records,item,deleting);
       setCatalog(next);
     });
   }
@@ -50,8 +67,8 @@ export function TransactionProvider({children}) {
     const category = catalog.find(c=>c.type===input.type && c.name===input.category);
     const data = {...input,category:category.id};
     return commit(async () => {
-      const row = original ? await updateRecord(AsyncStorage, records.find(r=>r.id===original.id), data, catalog)
-        : await insertRecord(AsyncStorage, data, catalog);
+      const row = original ? await updateRecord(store.current, records.find(r=>r.id===original.id), data, catalog)
+        : await insertRecord(store.current, data, catalog);
       setRecords(previous => original
         ? previous.map(item => item.id === row.id ? row : item)
         : [row, ...previous]);
@@ -60,7 +77,7 @@ export function TransactionProvider({children}) {
 
   function remove(row) {
     return commit(async () => {
-      await deleteRecord(AsyncStorage, row);
+      await deleteRecord(store.current, row);
       setRecords(previous => previous.filter(item => item.id !== row.id));
     });
   }
@@ -69,8 +86,9 @@ export function TransactionProvider({children}) {
     <Text>{failed ? 'Could not load local transactions. Your stored data has not been changed.' : 'Loading transactions...'}</Text>
     {failed && <Button title="Retry" onPress={() => {setFailed(false); retry(n => n+1);}}/>}
   </View>;
-  return <Transactions.Provider value={{records:visible, catalog, manage, saving, save, remove}}>{children}</Transactions.Provider>;
+  return <Transactions.Provider value={{records:visible, backup:snapshot(catalog,records), restore, catalog, manage, saving, save, remove}}>{children}</Transactions.Provider>;
 }
+
 
 
 

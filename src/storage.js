@@ -42,3 +42,5 @@ async function deleteRecord(storage, row) {
 module.exports.updateRecord = updateRecord;
 module.exports.deleteRecord = deleteRecord;
 
+module.exports.validate = validate;
+module.exports.recordPrefix = prefix;

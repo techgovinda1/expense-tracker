@@ -10,6 +10,7 @@ import { localDate, days, monthly } from './src/dates';
 
 import { TransactionProvider, useTransactions } from './src/TransactionContext';
 
+import BackupPanel from './src/BackupPanel';
 const tabs = ['Home', 'History', 'Add', 'Reports', 'Settings'];
 
 const teal = '#0F766E';
@@ -267,6 +268,7 @@ function Tracker() {
         <Categories data={data} type={type}/>
       </>}
       {tab === 'Settings' && <>
+        <BackupPanel/>
         <CategoryManager/>
         <Text style={s.card}>Currency · Nepalese rupee (NPR)</Text>
         <Text style={s.card}>Stored on this device only. Clearing app data or uninstalling removes your transactions.</Text>
@@ -301,6 +303,7 @@ const s = StyleSheet.create({
   nav:{flexDirection:'row',backgroundColor:'white',padding:6,paddingBottom:48},
   tab:{flex:1,paddingHorizontal:0}
 });
+
 
 
 

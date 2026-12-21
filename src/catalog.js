@@ -51,3 +51,5 @@ function displayRecords(records,list) {
   });
 }
 module.exports = {defaults,colors,icons,loadCatalog,changeCatalog,displayRecords};
+module.exports.checked = checked;
+module.exports.catalogKey = key;
