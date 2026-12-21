@@ -8,10 +8,10 @@ export function MonthBar({ month, change }) {
   const current = localDate().slice(0,7);
   return <View style={s.panel}>
     <View style={s.line}>
-      {[-1,0,1].map(step => <Pressable key={step} style={s.button}
+      {[-1,0,1].map(step => <Pressable key={step} style={[s.button,!step && {flexShrink:1}]}
         accessibilityRole="button" accessibilityLabel={['Previous month','Go to current month','Next month'][step+1]}
         onPress={() => change(step ? shiftMonth(month,step) : current)}>
-        <Text style={s.title}>{step === -1 ? '‹' : step === 1 ? '›' :
+        <Text adjustsFontSizeToFit numberOfLines={1} style={s.title}>{step === -1 ? '‹' : step === 1 ? '›' :
           new Date(month+'-01T12:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'})}</Text>
       </Pressable>)}
     </View>

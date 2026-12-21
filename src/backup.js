@@ -63,7 +63,9 @@ async function replaceStore(db,data) {
     if (await store.getItem(catalogKey) !== pairs[0][1]) throw Error('Incomplete catalog');
     if (await store.getItem(prefKey) !== pairs[1][1]) throw Error('Incomplete preferences');
     const rows = await loadRecords(store,data.catalog);
-    if (rows.length !== data.records.length) throw Error('Incomplete restore');
+    const expected = new Map(data.records.map((r,i)=>[r.id,pairs[i+2][1]]));
+    if (rows.length !== expected.size || rows.some(r => expected.get(r.id) !== JSON.stringify(r)))
+      throw Error('Incomplete restore');
     await db.setItem(activeKey,base);
     let cleanupFailed = false;
     try { if (old.length) await db.multiRemove(old); } catch { cleanupFailed = true; }

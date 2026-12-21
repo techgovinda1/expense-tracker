@@ -1,3 +1,4 @@
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {useUI} from './src/useUI';
 import React, { useState, useEffect } from 'react';
 import { Alert, Modal, BackHandler, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -23,7 +24,7 @@ function Choice({ label, active, onPress, tab }) {
     <Pressable accessibilityRole={tab ? 'tab' : 'button'} accessibilityState={{selected:active}}
       onPress={onPress} style={({pressed}) => [s.choice, tab && s.tab,
         active && s.active, pressed && {opacity:0.65}]}>
-      <Text style={[s.label, tab && {fontSize:12}, active && s.white]}>{label}</Text>
+      <Text style={[s.label, tab && {fontSize:12,textAlign:'center'}, active && s.white]}>{label}</Text>
     </Pressable>
   );
 }
@@ -65,8 +66,8 @@ function CategoryManager() {
       <Text style={s.meta}>Edit</Text>
     </Pressable>)}
     {draft && <Modal onRequestClose={() => !saving && edit(null)} animationType="slide">
-      <View style={s.page} pointerEvents={saving ? 'none' : 'auto'}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content,{paddingBottom:80}]}>
+      <SafeAreaProvider><SafeAreaView style={s.page} pointerEvents={saving ? 'none' : 'auto'}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content,{paddingBottom:24}]}>
           <Text style={s.heading}>{draft.id ? 'Edit' : 'New'} {type} category</Text>
           <TextInput style={[s.input,{color:tint(draft.color)}]} value={draft.name} maxLength={30}
             accessibilityLabel="Category name" placeholder="Category name" placeholderTextColor={tint('#475569')}
@@ -92,7 +93,7 @@ function CategoryManager() {
               <Text style={s.expense}>Delete category</Text>
             </Pressable>)}
         </ScrollView>
-      </View>
+      </SafeAreaView></SafeAreaProvider>
     </Modal>}
   </>;
 }
@@ -127,10 +128,15 @@ function Entry({ saved, month, original }) {
   const [category, setCategory] = useState(original?.category ?? options(type)[0].name);
   const [amount, setAmount] = useState(original ? (original.paisa / 100).toFixed(2) : '');
   const [note, setNote] = useState(original?.note ?? '');
-  const [error, setError] = useState(false);
+  const [error, setError] = useState('');
+  const amountInput = React.useRef(null);
   async function submit() {
     const paisa = parseAmount(amount);
-    if (!paisa) return setError(true);
+    if (!paisa) {
+      setError(!amount.trim() ? 'Enter an amount.' : 'Use a positive amount like 1250.50, without commas or currency symbols. Maximum 10 digits before the decimal.');
+      amountInput.current?.focus();
+      return;
+    }
     setSaveFailed(false);
     try {
       if (await save({date, type, category, paisa, note:note.trim(), createdAt:new Date().toISOString()}, original)) saved(date);
@@ -143,10 +149,10 @@ function Entry({ saved, month, original }) {
       if (next !== type) { setType(next); setCategory(options(next)[0].name); }
     }} />
     <Text style={s.heading}>Amount in {prefs.currency}</Text>
-    <TextInput style={s.input} accessibilityLabel={'Amount in '+prefs.currency} keyboardType="decimal-pad"
+    <TextInput ref={amountInput} style={[s.input,!!error && {borderWidth:1,borderColor:tint('#BE123C')}]} accessibilityLabel={'Amount in '+prefs.currency} keyboardType="decimal-pad"
       placeholder="0.00" placeholderTextColor={tint('#475569')} value={amount}
-      onChangeText={v => {setAmount(v); setError(false);}} />
-    {error && <Text accessibilityLiveRegion="polite" style={s.expense}>Enter a positive amount with up to 10 digits and 2 decimal places.</Text>}
+      onChangeText={v => {setAmount(v); setError(''); setSaveFailed(false);}} />
+    {!!error && <Text accessibilityLiveRegion="polite" style={s.expense}>{error}</Text>}
     <Text style={s.heading}>Transaction date</Text>
     <DateField date={date} select={setDate}/>
     <Text style={s.heading}>Category</Text>
@@ -161,10 +167,10 @@ function Entry({ saved, month, original }) {
 
 function List({ rows, open }) {
   const {s, prefs, money, tint} = useUI(styles);
-  if (!rows.length) return <Text style={[s.card,s.body]}>No transactions yet</Text>;
+  if (!rows.length) return <Text style={[s.card,s.body]}>No transactions this month. Tap Add to record one.</Text>;
   const Card = open ? Pressable : View;
   return rows.map(row => <Card onPress={open ? () => open(row) : undefined} accessibilityRole={open ? "button" : undefined} key={row.id || row.category} style={[s.card,s.row]}>
-    <View style={{flex:1}}>
+    <View style={{flex:1,minWidth:112}}>
       <Text style={[s.label,{color:tint(row.color)}]}>{row.icon} {row.category}</Text>
       {row.createdAt && <Text style={s.meta}>{row.date}</Text>}
       {!!row.note && <Text style={s.body}>{row.note}</Text>}
@@ -220,8 +226,8 @@ function Details({ row, close, saved }) {
     if (!saving) editing ? edit(false) : close();
   }
   return <Modal visible onRequestClose={back} animationType="slide">
-    <View style={s.page} pointerEvents={saving ? 'none' : 'auto'}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content,{paddingBottom:80}]}>
+    <SafeAreaProvider><SafeAreaView style={s.page} pointerEvents={saving ? 'none' : 'auto'}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content,{paddingBottom:24}]}>
         <Choice label={editing ? 'Cancel edit' : 'Back'} onPress={back}/>
         <Text style={s.title}>{editing ? 'Edit transaction' : 'Transaction details'}</Text>
         {editing ? <Entry original={row} month={row.date.slice(0,7)} saved={saved}/> : <>
@@ -233,11 +239,11 @@ function Details({ row, close, saved }) {
           </Pressable>
         </>}
       </ScrollView>
-    </View>
+    </SafeAreaView></SafeAreaProvider>
   </Modal>;
 }
 export default function App() {
-  return <TransactionProvider><Tracker /></TransactionProvider>;
+  return <SafeAreaProvider><TransactionProvider><Tracker /></TransactionProvider></SafeAreaProvider>;
 }
 
 function Preferences({month,change}) {
@@ -312,7 +318,7 @@ function Tracker() {
   const [tab, go] = useState('Home');
   const { records: allRecords, saving } = useTransactions();
   const [month, setMonth] = useState(() => localDate().slice(0,7));
-  const records = monthly(allRecords, month);
+  const records = React.useMemo(() => monthly(allRecords, month), [allRecords, month]);
   const data = React.useMemo(() => report(allRecords, month), [allRecords, month]);
   const [type, select] = useState('expense');
   useEffect(() => {
@@ -324,7 +330,7 @@ function Tracker() {
     });
     return () => sub.remove();
   }, [tab, saving]);
-  return <View pointerEvents={saving ? "none" : "auto"} style={s.page}>
+  return <SafeAreaView pointerEvents={saving ? "none" : "auto"} style={s.page}>
     {selected && <Details row={selected} close={() => open(null)} saved={date => {
       open(null);
       if (date.slice(0,7) !== month) {setMonth(date.slice(0,7)); go("Home");}
@@ -354,7 +360,7 @@ function Tracker() {
     </ScrollView>
     <View style={s.nav}>{tabs.map(item => <Choice tab key={item} label={item}
       active={item === tab} onPress={() => go(item)}/>)}</View>
-  </View>;
+  </SafeAreaView>;
 }
 
 const styles = StyleSheet.create({
@@ -363,8 +369,8 @@ const styles = StyleSheet.create({
   option:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',minHeight:48,paddingHorizontal:16},
   divider:{borderTopWidth:1,borderTopColor:'#F1F5F9'},
   highlight:{backgroundColor:'#CCFBF1'},
-  page:{flex:1,backgroundColor:'#F1F5F9',paddingTop:StatusBar.currentHeight || 0},
-  content:{padding:18,gap:12},
+  page:{flex:1,backgroundColor:'#F1F5F9'},
+  content:{paddingHorizontal:16,paddingVertical:20,gap:12,width:'100%',maxWidth:680,alignSelf:'center'},
   brand:{color:teal,fontWeight:'700',letterSpacing:2},
   title:{fontSize:32,fontWeight:'800',color:'#0F172A'},
   heading:{color:'#0F172A',fontSize:18,fontWeight:'700',marginTop:10},
@@ -372,14 +378,14 @@ const styles = StyleSheet.create({
   hero:{backgroundColor:'#115E59',padding:22,borderRadius:22,gap:8},
   white:{color:'white'},
   card:{backgroundColor:'white',borderRadius:16,padding:14,gap:6},
-  amount:{fontWeight:'700',fontSize:16},
+  amount:{flexShrink:1,fontWeight:'700',fontSize:16},
   income:{color:teal},expense:{color:'#BE123C'},
   meta:{color:'#475569',lineHeight:20},
   choice:{backgroundColor:'white',borderRadius:14,minHeight:48,paddingHorizontal:14,alignItems:'center',justifyContent:'center'},
   label:{color:'#134E4A',fontWeight:'700'},
   active:{backgroundColor:teal},
   input:{color:'#0F172A',backgroundColor:'white',borderRadius:14,padding:14,fontSize:18},
-  nav:{flexDirection:'row',backgroundColor:'white',padding:6,paddingBottom:48},
+  nav:{flexDirection:'row',backgroundColor:'white',padding:6,paddingBottom:8},
   tab:{flex:1,paddingHorizontal:0}
 });
 

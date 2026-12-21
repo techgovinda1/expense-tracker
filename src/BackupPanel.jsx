@@ -64,7 +64,7 @@ export default function BackupPanel() {
   return <View style={s.panel}>
     <Text style={s.heading}>Backup and restore</Text>
     <Text style={s.body}>All months · {backup.records.length} transactions · {backup.catalog.length} categories</Text>
-    <Text style={s.note}>Choose a private folder. Files are unencrypted. Only JSON includes categories and can be restored.</Text>
+    <Text style={s.note}>Choose a private folder. Files are unencrypted. JSON includes category settings, preferences and budgets. CSV is for spreadsheets only.</Text>
     {action('Save JSON backup',()=>exportFile('json'))}
     {action('Export transactions as CSV',()=>exportFile('csv'))}
     {pending ? <>

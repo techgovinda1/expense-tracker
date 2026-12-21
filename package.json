@@ -4,16 +4,25 @@
   "private": true,
   "main": "index.js",
   "scripts": {
-    "setup": "npm install && expo install react react-native && expo install --check",
+    "setup": "npm ci && expo install --check",
     "start": "expo start",
     "android": "expo start --android",
-    "test": "node --test"
+    "test": "node --test",
+    "check:android": "npm test && expo export --platform android"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "^2.2.0",
-    "expo": "latest",
+    "expo": "~58.1.4",
     "expo-file-system": "^58.0.18",
+    "expo-splash-screen": "~58.0.15",
     "react": "19.3.0",
-    "react-native": "0.88.2"
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1"
+  },
+  "devDependencies": {
+    "react-test-renderer": "^19.3.0",
+    "@babel/core": "^7.29.21",
+    "@babel/plugin-transform-react-jsx": "^7.29.17",
+    "@babel/plugin-transform-modules-commonjs": "^7.29.17"
   }
 }

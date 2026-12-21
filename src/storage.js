@@ -5,7 +5,7 @@ function validate(row, catalog = defaults) {
       !catalog.some(c => c.type === row.type && c.id === row.category) ||
       !Number.isSafeInteger(row.paisa) || row.paisa < 1 ||
       typeof row.note !== 'string' || typeof row.createdAt !== 'string' ||
-      !Number.isFinite(Date.parse(row.createdAt)) ||
+      typeof row.id === 'string' && !row.id.trim() || !Number.isFinite(Date.parse(row.createdAt)) ||
       typeof row.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.date) ||
       new Date(row.date).toISOString().slice(0,10) !== row.date) {
     throw new Error('Invalid transaction');
@@ -18,7 +18,7 @@ async function loadRecords(storage, catalog) {
   return pairs.map(([key, value]) => {
     const row = JSON.parse(value);
     validate(row, catalog);
-    if (prefix + row.id !== key) throw new Error('Transaction ID mismatch');
+    if (typeof row.id !== 'string' || prefix + row.id !== key) throw new Error('Transaction ID mismatch');
     return row;
   }).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
 }

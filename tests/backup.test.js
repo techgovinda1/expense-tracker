@@ -88,3 +88,12 @@ test('budget states include unset, below, reached and overspent',()=>{
   assert.deepEqual(progress(100,100),{remaining:0,percent:100,over:false});
   assert.deepEqual(progress(100,125),{remaining:-25,percent:125,over:true});
 });
+test('a changed value with the same record count does not replace the active backup',async()=>{
+  const db=device();
+  await replaceStore(db,data);
+  const corrupt={...db,multiSet:async pairs=>db.multiSet(pairs.map(([k,v])=>[
+    k,k.endsWith('/abc') ? JSON.stringify({...row,paisa:1}) : v
+  ]))};
+  await assert.rejects(replaceStore(corrupt,data),/Incomplete restore/);
+  assert.deepEqual(await read(db),data);
+});
