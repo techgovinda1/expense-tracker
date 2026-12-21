@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Alert, Modal, BackHandler, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
-import { totals } from './src/totals';
-import { categories, parseAmount, historyRows, byCategory } from './src/transactions';
+import { report } from './src/report';
+import { Summary, Trend, Categories, money } from './src/Reports';
+import { categories, parseAmount, historyRows } from './src/transactions';
 
 import { MonthBar, DateField } from './src/Calendar';
 import { localDate, days, monthly } from './src/dates';
@@ -9,7 +10,7 @@ import { localDate, days, monthly } from './src/dates';
 import { TransactionProvider, useTransactions } from './src/TransactionContext';
 
 const tabs = ['Home', 'History', 'Add', 'Reports', 'Settings'];
-const money = value => 'NPR ' + (value / 100).toFixed(2);
+
 const teal = '#0F766E';
 
 function Choice({ label, active, onPress, tab }) {
@@ -85,22 +86,6 @@ function Entry({ saved, month, original }) {
     {saveFailed && <Text accessibilityRole="alert" style={s.expense}>Could not save. Check available storage and try again.</Text>}
     {saving ? <Text style={s.meta}>Saving...</Text> :
     <Choice label={original ? 'Save changes' : 'Add ' + type} active onPress={submit} />}
-  </>;
-}
-
-function Summary({ records }) {
-  const result = totals(records);
-  return <>
-    <View style={s.hero}>
-      <Text style={s.white}>Monthly balance</Text>
-      <Text adjustsFontSizeToFit numberOfLines={1} style={[s.title,s.white]}>{money(result.balance)}</Text>
-    </View>
-    <View style={s.row}>{['income','expense'].map(type =>
-      <View key={type} style={[s.card,{flex:1}]}>
-        <Text>{type === 'income' ? 'Income' : 'Expenses'}</Text>
-        <Text numberOfLines={1} adjustsFontSizeToFit style={[s.amount,s[type]]}>{money(result[type])}</Text>
-      </View>)}</View>
-    <Text style={s.heading}>Recent transactions</Text>
   </>;
 }
 
@@ -188,6 +173,7 @@ function Tracker() {
   const { records: allRecords, saving } = useTransactions();
   const [month, setMonth] = useState(() => localDate().slice(0,7));
   const records = monthly(allRecords, month);
+  const data = React.useMemo(() => report(allRecords, month), [allRecords, month]);
   const [type, select] = useState('expense');
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -208,13 +194,15 @@ function Tracker() {
       <Text style={s.brand}>EXPENSE TRACKER</Text>
       <Text style={s.title}>{tab === 'Home' ? 'Overview' : tab === 'Add' ? 'New transaction' : tab}</Text>
       {['Home','Reports'].includes(tab) && <MonthBar month={month} change={setMonth}/>}
-      {tab === 'Home' && <><Summary records={records}/><List rows={records.slice(0,5)} open={open}/></>}
+      {tab === 'Home' && <><Summary data={data}/><Text style={s.heading}>Recent transactions</Text><List rows={records.slice(0,5)} open={open}/></>}
       {tab === 'History' && <History records={allRecords} month={month} change={setMonth} open={open}/>}
       {tab === 'Add' && <Entry month={month} saved={date => {setMonth(date.slice(0,7)); go('Home');}}/>}
       {tab === 'Reports' && <>
+        <Trend key={month} data={data}/>
+        <Text style={s.heading}>By category</Text>
         <TypePicker type={type} select={select}/>
-        <Text style={s.heading}>Totals by category</Text>
-        <List rows={byCategory(records,type)}/>
+        
+        <Categories data={data} type={type}/>
       </>}
       {tab === 'Settings' && <>
         <Text style={s.card}>Currency · Nepalese rupee (NPR)</Text>
@@ -250,6 +238,7 @@ const s = StyleSheet.create({
   nav:{flexDirection:'row',backgroundColor:'white',padding:6,paddingBottom:48},
   tab:{flex:1,paddingHorizontal:0}
 });
+
 
 
 
