@@ -1,8 +1,8 @@
-const { categories } = require('./transactions');
+const { defaults } = require('./catalog');
 const prefix = '@expense-tracker/v1/';
-function validate(row) {
+function validate(row, catalog = defaults) {
   if (!row || !['income','expense'].includes(row.type) ||
-      !categories[row.type].includes(row.category) ||
+      !catalog.some(c => c.type === row.type && c.id === row.category) ||
       !Number.isSafeInteger(row.paisa) || row.paisa < 1 ||
       typeof row.note !== 'string' || typeof row.createdAt !== 'string' ||
       !Number.isFinite(Date.parse(row.createdAt)) ||
@@ -11,28 +11,28 @@ function validate(row) {
     throw new Error('Invalid transaction');
   }
 }
-async function loadRecords(storage) {
+async function loadRecords(storage, catalog) {
   const keys = (await storage.getAllKeys()).filter(key => key.startsWith(prefix));
   if (!keys.length) return [];
   const pairs = await storage.multiGet(keys);
   return pairs.map(([key, value]) => {
     const row = JSON.parse(value);
-    validate(row);
+    validate(row, catalog);
     if (prefix + row.id !== key) throw new Error('Transaction ID mismatch');
     return row;
   }).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
 }
-async function insertRecord(storage, data) {
-  validate(data);
+async function insertRecord(storage, data, catalog) {
+  validate(data, catalog);
   const row = {...data, id:data.createdAt + '-' + Math.random().toString(36).slice(2)};
   await storage.setItem(prefix + row.id, JSON.stringify(row));
   return row;
 }
 module.exports = {loadRecords, insertRecord};
 
-async function updateRecord(storage, original, changes) {
+async function updateRecord(storage, original, changes, catalog) {
   const row = {...original, ...changes, id:original.id, createdAt:original.createdAt};
-  validate(row);
+  validate(row, catalog);
   await storage.setItem(prefix + row.id, JSON.stringify(row));
   return row;
 }
@@ -41,3 +41,4 @@ async function deleteRecord(storage, row) {
 }
 module.exports.updateRecord = updateRecord;
 module.exports.deleteRecord = deleteRecord;
+

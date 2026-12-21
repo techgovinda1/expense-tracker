@@ -1,3 +1,4 @@
+import {useTransactions} from './TransactionContext';
 import React, {useState} from 'react';
 import {View, Text, Pressable, StyleSheet} from 'react-native';
 
@@ -8,9 +9,9 @@ const format = new Intl.NumberFormat('en-IN',{minimumFractionDigits:2,maximumFra
 export const money = value => 'NPR ' + format.format(value / 100);
 const monthLabel = key => new Date(key+'-01T12:00:00').toLocaleDateString('en-US',{month:'short',year:'numeric'});
 
-function Meter({type, percent}) {
+function Meter({type, percent, tint}) {
   return <View style={s.track}>
-    <View style={{height:8,width:percent+'%',backgroundColor:color[type],borderRadius:6}}/>
+    <View style={{height:8,width:percent+'%',backgroundColor:tint || color[type],borderRadius:6}}/>
   </View>;
 }
 
@@ -68,17 +69,18 @@ export function Trend({data}) {
 }
 
 export function Categories({data,type}) {
-  const rows = data.breakdown(type);
+  const {catalog} = useTransactions();
+  const rows = data.breakdown(type).map(row => ({...row, style:catalog.find(c=>c.type===type && c.name===row.category)}));
   return <View style={s.card}>
     <Text style={s.heading}>{labels[type]} · {monthLabel(data.current.key)}</Text>
     <Text style={s.label}>{money(data.current[type])} total</Text>
     {!rows.length && <Text style={s.meta}>No {labels[type].toLowerCase()} recorded this month.</Text>}
     {rows.map(row => <View key={row.category} style={s.group}>
       <View style={s.row}>
-        <Text style={s.label}>{row.category} · {row.share.toFixed(1)}%</Text>
+        <Text style={s.label}>{row.style.icon} {row.category} · {row.share.toFixed(1)}%</Text>
         <Text style={s.meta}>{money(row.paisa)}</Text>
       </View>
-      <Meter type={type} percent={row.share}/>
+      <Meter type={type} tint={row.style.color} percent={row.share}/>
     </View>)}
   </View>;
 }
@@ -97,3 +99,5 @@ const s = StyleSheet.create({
   heading:{fontSize:18,fontWeight:'700',color:'#102F37'},
   label:{fontWeight:'600',color:'#183E43'},meta:{color:'#475569',fontSize:13}
 });
+
+

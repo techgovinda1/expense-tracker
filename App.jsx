@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Alert, Modal, BackHandler, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { report } from './src/report';
 import { Summary, Trend, Categories, money } from './src/Reports';
-import { categories, parseAmount, historyRows } from './src/transactions';
+import { colors, icons } from './src/catalog';
+import { parseAmount, historyRows } from './src/transactions';
 
 import { MonthBar, DateField } from './src/Calendar';
 import { localDate, days, monthly } from './src/dates';
@@ -30,31 +31,92 @@ function TypePicker({ type, select }) {
   </View>;
 }
 
+function CategoryManager() {
+  const {catalog, manage, records, saving} = useTransactions();
+  const [type, select] = useState('expense');
+  const [draft, edit] = useState(null);
+  const options = catalog.filter(c => c.type === type);
+  const linked = draft?.id && records.filter(r => r.type === type && r.category ===
+    options.find(c => c.id === draft.id)?.name).length;
+  async function apply(deleting) {
+    if (!deleting && !draft.name.trim()) return Alert.alert('Enter a category name');
+    if (!deleting && options.some(c => c.id !== draft.id && c.name.toLowerCase() === draft.name.trim().toLowerCase()))
+      return Alert.alert('That category already exists');
+    try {
+      if (await manage(draft,deleting)) edit(null);
+    } catch {
+      Alert.alert('Could not update categories','Your changes were not saved. Please try again.');
+    }
+  }
+  return <>
+    <Text style={s.heading}>Manage categories</Text>
+    <TypePicker type={type} select={select}/>
+    <Choice active label={'+ New ' + type + ' category'}
+      onPress={() => edit({type,name:'',icon:icons[8],color:colors[0]})}/>
+    {options.map(c => <Pressable accessibilityRole="button" key={c.id} style={[s.card,s.row]}
+      onPress={() => edit(c)}>
+      <Text style={[s.label,{color:c.color,flex:1}]}>{c.icon}  {c.name}</Text>
+      <Text style={s.meta}>Edit</Text>
+    </Pressable>)}
+    {draft && <Modal onRequestClose={() => !saving && edit(null)} animationType="slide">
+      <View style={s.page} pointerEvents={saving ? 'none' : 'auto'}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content,{paddingBottom:80}]}>
+          <Text style={s.heading}>{draft.id ? 'Edit' : 'New'} {type} category</Text>
+          <TextInput style={[s.input,{color:draft.color}]} value={draft.name} maxLength={30}
+            accessibilityLabel="Category name" placeholder="Category name" placeholderTextColor="#64748B"
+            onChangeText={name => edit({...draft,name})}/>
+          <Text style={s.label}>Icon</Text>
+          <View style={s.row}>{icons.map(icon => <Choice key={icon} label={icon}
+            active={draft.icon === icon} onPress={() => edit({...draft,icon})}/>)}</View>
+          <Text style={s.label}>Color</Text>
+          <View style={s.row}>{colors.map((color,i) => <Pressable key={color} accessibilityRole="button"
+            accessibilityLabel={['Teal','Amber','Blue','Pink','Purple','Slate'][i]}
+            accessibilityState={{selected:color === draft.color}} onPress={() => edit({...draft,color})}
+            style={[s.choice,{backgroundColor:color,width:46,paddingHorizontal:0}]}>
+            <Text style={s.white}>{color === draft.color ? '✓' : ''}</Text>
+          </Pressable>)}</View>
+          <Choice label={saving ? 'Saving...' : 'Save category'} active onPress={() => apply(false)}/>
+          <Choice label="Cancel" onPress={() => edit(null)}/>
+          {!!draft.id && (linked || options.length === 1 ?
+            <Text style={s.meta}>{linked ? 'Linked transactions: ' + linked + '. Reassign them before deleting this category.' :
+              'Keep at least one category of each type.'}</Text> :
+            <Pressable style={s.choice} onPress={() => Alert.alert('Delete category?',
+              options.find(c=>c.id===draft.id)?.name, [{text:'Cancel',style:'cancel'},
+              {text:'Delete',style:'destructive',onPress:()=>apply(true)}])}>
+              <Text style={s.expense}>Delete category</Text>
+            </Pressable>)}
+        </ScrollView>
+      </View>
+    </Modal>}
+  </>;
+}
 function CategoryDropdown({ options, value, onSelect }) {
+  const current = options.find(c=>c.name===value);
   const [open, setOpen] = useState(false);
   return <View style={s.dropdown}>
     <Pressable accessibilityRole="combobox" accessibilityLabel={'Category, ' + value}
       accessibilityState={{expanded:open}} style={s.option} onPress={() => setOpen(!open)}>
-      <Text style={s.label}>{value}</Text>
+      <Text style={[s.label,{color:current.color,flex:1}]}>{current.icon}  {value}</Text>
       <Text style={s.label}>{open ? '▲' : '▼'}</Text>
     </Pressable>
     {open && options.map(item => (
-      <Pressable key={item} accessibilityRole="button" accessibilityState={{selected:item === value}}
-        style={({pressed}) => [s.option, s.divider, (pressed || item === value) && s.highlight]}
-        onPress={() => { onSelect(item); setOpen(false); }}>
-        <Text style={s.label}>{item}</Text>
-        {item === value && <Text style={s.income}>✓</Text>}
+      <Pressable key={item.id} accessibilityRole="button" accessibilityState={{selected:item.name === value}}
+        style={({pressed}) => [s.option, s.divider, (pressed || item.name === value) && s.highlight]}
+        onPress={() => { onSelect(item.name); setOpen(false); }}>
+        <Text style={[s.label,{color:item.color,flex:1}]}>{item.icon}  {item.name}</Text>
+        {item.name === value && <Text style={s.income}>✓</Text>}
       </Pressable>
     ))}
   </View>;
 }
 
 function Entry({ saved, month, original }) {
-  const { save, saving } = useTransactions();
+  const { save, saving, catalog } = useTransactions();
+  const options = kind => catalog.filter(c=>c.type===kind);
   const [saveFailed, setSaveFailed] = useState(false);
   const [date, setDate] = useState(() => original?.date ?? (localDate().startsWith(month) ? localDate() : month + '-01'));
   const [type, setType] = useState(original?.type ?? 'expense');
-  const [category, setCategory] = useState(original?.category ?? 'Food');
+  const [category, setCategory] = useState(original?.category ?? options(type)[0].name);
   const [amount, setAmount] = useState(original ? (original.paisa / 100).toFixed(2) : '');
   const [note, setNote] = useState(original?.note ?? '');
   const [error, setError] = useState(false);
@@ -70,7 +132,7 @@ function Entry({ saved, month, original }) {
   }
   return <>
     <TypePicker type={type} select={next => {
-      if (next !== type) { setType(next); setCategory(categories[next][0]); }
+      if (next !== type) { setType(next); setCategory(options(next)[0].name); }
     }} />
     <Text style={s.heading}>Amount in NPR</Text>
     <TextInput style={s.input} accessibilityLabel="Amount in NPR" keyboardType="decimal-pad"
@@ -80,7 +142,7 @@ function Entry({ saved, month, original }) {
     <Text style={s.heading}>Transaction date</Text>
     <DateField date={date} select={setDate}/>
     <Text style={s.heading}>Category</Text>
-    <CategoryDropdown key={type} options={categories[type]} value={category} onSelect={setCategory} />
+    <CategoryDropdown key={type} options={options(type)} value={category} onSelect={setCategory} />
     <Text style={s.heading}>Note (optional)</Text>
     <TextInput style={s.input} accessibilityLabel="Note" value={note} onChangeText={setNote} maxLength={160} />
     {saveFailed && <Text accessibilityRole="alert" style={s.expense}>Could not save. Check available storage and try again.</Text>}
@@ -94,7 +156,7 @@ function List({ rows, open }) {
   const Card = open ? Pressable : View;
   return rows.map(row => <Card onPress={open ? () => open(row) : undefined} accessibilityRole={open ? "button" : undefined} key={row.id || row.category} style={[s.card,s.row]}>
     <View style={{flex:1}}>
-      <Text style={s.label}>{row.category}</Text>
+      <Text style={[s.label,{color:row.color}]}>{row.icon} {row.category}</Text>
       {row.createdAt && <Text style={s.meta}>{row.date}</Text>}
       {!!row.note && <Text>{row.note}</Text>}
     </View>
@@ -205,6 +267,7 @@ function Tracker() {
         <Categories data={data} type={type}/>
       </>}
       {tab === 'Settings' && <>
+        <CategoryManager/>
         <Text style={s.card}>Currency · Nepalese rupee (NPR)</Text>
         <Text style={s.card}>Stored on this device only. Clearing app data or uninstalling removes your transactions.</Text>
       </>}
@@ -238,6 +301,8 @@ const s = StyleSheet.create({
   nav:{flexDirection:'row',backgroundColor:'white',padding:6,paddingBottom:48},
   tab:{flex:1,paddingHorizontal:0}
 });
+
+
 
 
 

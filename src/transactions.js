@@ -11,7 +11,8 @@ function parseAmount(input) {
 }
 
 function byCategory(records, type) {
-  return categories[type].map(category => ({
+  const names = new Set(records.filter(r => r.type === type).map(r => r.category));
+  return [...names].map(category => ({
     category,
     paisa: records.reduce((sum, r) =>
       r.type === type && r.category === category ? sum + r.paisa : sum, 0)
@@ -28,3 +29,4 @@ function historyRows(records, {query, type, from, to}) {
     .sort((a,b) => b.date.localeCompare(a.date));
 }
 module.exports.historyRows = historyRows;
+
