@@ -1,3 +1,4 @@
+import {useUI} from './useUI';
 import React, {useState} from 'react';
 import {Alert, Pressable, StyleSheet, Text, View} from 'react-native';
 import {Directory, File} from 'expo-file-system';
@@ -5,6 +6,7 @@ import {useTransactions} from './TransactionContext';
 import {snapshot, verify, csv} from './backup';
 
 export default function BackupPanel() {
+  const {s, prefs, money, tint} = useUI(styles);
   const {backup, restore, saving} = useTransactions();
   const [working,setWorking] = useState(false);
   const [pending,preview] = useState(null);
@@ -39,7 +41,7 @@ export default function BackupPanel() {
   function confirm(reset) {
     const data = reset ? snapshot() : pending;
     Alert.alert(reset ? 'Reset all app data?' : 'Replace all app data?',
-      'This replaces ' + backup.records.length + ' transactions and ' + backup.catalog.length +
+      'This replaces your preferences, budgets, ' + backup.records.length + ' transactions and ' + backup.catalog.length +
       ' categories with ' + (reset ? 'an empty history and default categories.' :
       data.records.length + ' transactions and ' + data.catalog.length + ' categories.') +
       ' Export a JSON backup first if you want to keep your current data. This cannot be undone.',
@@ -56,18 +58,19 @@ export default function BackupPanel() {
   }
   function action(label, onPress, danger=false) {
     return <Pressable accessibilityRole="button" disabled={working || saving} style={s.button} onPress={onPress}>
-      <Text style={{color:danger ? '#BE123C':'#115E59',fontWeight:'700'}}>{label}</Text>
+      <Text style={{color:tint(danger ? '#BE123C':'#134E4A'),fontWeight:'700'}}>{label}</Text>
     </Pressable>;
   }
   return <View style={s.panel}>
     <Text style={s.heading}>Backup and restore</Text>
-    <Text>All months · {backup.records.length} transactions · {backup.catalog.length} categories</Text>
+    <Text style={s.body}>All months · {backup.records.length} transactions · {backup.catalog.length} categories</Text>
     <Text style={s.note}>Choose a private folder. Files are unencrypted. Only JSON includes categories and can be restored.</Text>
     {action('Save JSON backup',()=>exportFile('json'))}
     {action('Export transactions as CSV',()=>exportFile('csv'))}
     {pending ? <>
       <Text style={s.heading}>Backup preview</Text>
-      <Text>{pending.records.length} transactions · {pending.catalog.length} categories</Text>
+      <Text style={s.body}>{pending.currency} · {Object.keys(pending.preferences.budgets).length} monthly budgets</Text>
+      <Text style={s.body}>{pending.records.length} transactions · {pending.catalog.length} categories</Text>
       {action('Replace with backup',()=>confirm(false),true)}
       {action('Cancel import',()=>preview(null))}
     </> : <>
@@ -77,7 +80,8 @@ export default function BackupPanel() {
     {(saving || working) && <Text accessibilityLiveRegion="polite">Working...</Text>}
   </View>;
 }
-const s=StyleSheet.create({
+const styles = StyleSheet.create({
+  body:{color:'#0F172A'},
   panel:{gap:10,padding:16,borderRadius:16,backgroundColor:'white'},
   heading:{fontSize:18,fontWeight:'700',color:'#134E4A'},
   note:{color:'#475569',lineHeight:20},

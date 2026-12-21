@@ -1,3 +1,4 @@
+import {useUI} from './useUI';
 import {useTransactions} from './TransactionContext';
 import React, {useState} from 'react';
 import {View, Text, Pressable, StyleSheet} from 'react-native';
@@ -5,17 +6,17 @@ import {View, Text, Pressable, StyleSheet} from 'react-native';
 const color = {income:'#08796D', expense:'#BE3958'};
 const labels = {income:'Income', expense:'Expenses'};
 const types = Object.keys(labels);
-const format = new Intl.NumberFormat('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
-export const money = value => 'NPR ' + format.format(value / 100);
 const monthLabel = key => new Date(key+'-01T12:00:00').toLocaleDateString('en-US',{month:'short',year:'numeric'});
 
-function Meter({type, percent, tint}) {
+function Meter({type, percent, tint:custom}) {
+  const {s, prefs, money, tint} = useUI(styles);
   return <View style={s.track}>
-    <View style={{height:8,width:percent+'%',backgroundColor:tint || color[type],borderRadius:6}}/>
+    <View style={{height:8,width:percent+'%',backgroundColor:tint(custom || color[type]),borderRadius:6}}/>
   </View>;
 }
 
 export function Summary({data}) {
+  const {s, prefs, money, tint} = useUI(styles);
   const {current, previous, savings, change} = data;
   const max = Math.max(1,current.income,current.expense);
   return <>
@@ -32,7 +33,7 @@ export function Summary({data}) {
       {types.map(type => <View key={type} style={s.group}>
         <View style={s.row}>
           <Text style={s.label}>{labels[type]}</Text>
-          <Text style={[s.label,{color:color[type]}]}>{money(current[type])}</Text>
+          <Text style={[s.label,{color:tint(color[type])}]}>{money(current[type])}</Text>
         </View>
         <Meter type={type} percent={100*current[type]/max}/>
       </View>)}
@@ -41,6 +42,7 @@ export function Summary({data}) {
 }
 
 export function Trend({data}) {
+  const {s, prefs, money, tint} = useUI(styles);
   const {series,peak,current} = data;
   const [key, pick] = useState(current.key);
   const selected = series.find(m => m.key === key) || current;
@@ -53,7 +55,7 @@ export function Trend({data}) {
         accessibilityLabel={monthLabel(m.key)+', income '+money(m.income)+', expenses '+money(m.expense)}
         onPress={() => pick(m.key)}>
         <View style={s.bars}>
-          {types.map(type => <View key={type} style={{width:'30%',backgroundColor:color[type],
+          {types.map(type => <View key={type} style={{width:'30%',backgroundColor:tint(color[type]),
             height:m[type] ? Math.max(1,110*m[type]/peak) : 0,borderRadius:4}}/>)}
         </View>
         <Text style={s.meta}>{monthLabel(m.key).split(' ')[0]}</Text>
@@ -61,7 +63,7 @@ export function Trend({data}) {
     </View>
     <Text style={s.label}>{monthLabel(selected.key)}{selected.count ? '' : ' · No entries'}</Text>
     {types.map(type => <View key={type} style={s.row}>
-      <Text style={[s.label,{color:color[type]}]}>● {labels[type]}</Text>
+      <Text style={[s.label,{color:tint(color[type])}]}>● {labels[type]}</Text>
       <Text style={s.label}>{money(selected[type])}</Text>
     </View>)}
     <Text style={s.meta}>Tap a column to inspect that month.</Text>
@@ -69,6 +71,7 @@ export function Trend({data}) {
 }
 
 export function Categories({data,type}) {
+  const {s, prefs, money, tint} = useUI(styles);
   const {catalog} = useTransactions();
   const rows = data.breakdown(type).map(row => ({...row, style:catalog.find(c=>c.type===type && c.name===row.category)}));
   return <View style={s.card}>
@@ -84,7 +87,8 @@ export function Categories({data,type}) {
     </View>)}
   </View>;
 }
-const s = StyleSheet.create({
+const styles = StyleSheet.create({
+  body:{color:'#0F172A'},
   hero:{backgroundColor:'#115E59',padding:20,gap:8,borderRadius:22},
   big:{fontSize:32,fontWeight:'800',color:'white'},
   soft:{color:'#D5FAF1',fontSize:14},

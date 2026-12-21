@@ -38,7 +38,7 @@ test('JSON restore keeps custom categories and allows more entries after restart
 test('invalid backups rejected before replacing data',async()=>{
   const db=device();
   await replaceStore(db,data);
-  for (const bad of [{...data,version:2},{...data,records:[row,row]},
+  for (const bad of [{...data,version:99},{...data,records:[row,row]},
     {...data,catalog:[]},{...data,records:[{...row,category:'missing'}]},
     {...data,records:[{...row,date:'2026-02-30'}]}]) {
     await assert.rejects(replaceStore(db,bad));
@@ -58,4 +58,33 @@ test('interrupted staging preserves legacy and restored records',async()=>{
 });
 test('CSV protects formulas, escapes quotes and retains multiline notes',()=>{
   assert.ok(csv(data).includes("12.34,\"'=a,\"\"b\"\"\nline\""));
+});
+const {initial,loadPreferences,savePreferences,progress} = require('../src/preferences');
+test('settings persist across restart, restore, CSV export and reset',async()=>{
+  const db=device();
+  const p={name:'Test',currency:'USD',dark:true,budgets:{'2026-12':2345,'2027-01':4567}};
+  await savePreferences(await openStore(db),p);
+  assert.deepEqual(await loadPreferences(await openStore(db)),p);
+  const backup=snapshot(defaults,[row],p);
+  assert.match(csv(backup),/Amount \(USD\)/);
+  await replaceStore(db,JSON.parse(JSON.stringify(backup)));
+  assert.deepEqual(await loadPreferences(await openStore(db)),p);
+  await replaceStore(db,snapshot());
+  assert.deepEqual(await loadPreferences(await openStore(db)),initial);
+});
+test('v1 backups restore with NPR defaults',async()=>{
+  const legacy={...data,version:1};
+  delete legacy.preferences;
+  assert.deepEqual(verify(legacy).preferences,initial);
+});
+test('invalid budget and currency rejected',()=>{
+  for (const budgets of [{'2026-13':100},{'2026-01':0},{'2026-01':1.5}])
+    assert.throws(()=>verify(snapshot(defaults,[],{...initial,budgets})));
+  assert.throws(()=>verify(snapshot(defaults,[],{...initial,currency:'invalid'})));
+});
+test('budget states include unset, below, reached and overspent',()=>{
+  assert.equal(progress(undefined,15),null);
+  assert.equal(progress(100,25).remaining,75);
+  assert.deepEqual(progress(100,100),{remaining:0,percent:100,over:false});
+  assert.deepEqual(progress(100,125),{remaining:-25,percent:125,over:true});
 });

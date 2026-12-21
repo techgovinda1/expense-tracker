@@ -1,7 +1,8 @@
+import {useUI} from './src/useUI';
 import React, { useState, useEffect } from 'react';
 import { Alert, Modal, BackHandler, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, View } from 'react-native';
 import { report } from './src/report';
-import { Summary, Trend, Categories, money } from './src/Reports';
+import { Summary, Trend, Categories } from './src/Reports';
 import { colors, icons } from './src/catalog';
 import { parseAmount, historyRows } from './src/transactions';
 
@@ -11,11 +12,13 @@ import { localDate, days, monthly } from './src/dates';
 import { TransactionProvider, useTransactions } from './src/TransactionContext';
 
 import BackupPanel from './src/BackupPanel';
+import {currencies, progress} from './src/preferences';
 const tabs = ['Home', 'History', 'Add', 'Reports', 'Settings'];
 
 const teal = '#0F766E';
 
 function Choice({ label, active, onPress, tab }) {
+  const {s, prefs, money, tint} = useUI(styles);
   return (
     <Pressable accessibilityRole={tab ? 'tab' : 'button'} accessibilityState={{selected:active}}
       onPress={onPress} style={({pressed}) => [s.choice, tab && s.tab,
@@ -26,6 +29,7 @@ function Choice({ label, active, onPress, tab }) {
 }
 
 function TypePicker({ type, select }) {
+  const {s, prefs, money, tint} = useUI(styles);
   return <View style={s.row}>
     {['expense','income'].map(item => <Choice key={item} label={item === 'expense' ? 'Expense' : 'Income'}
       active={type === item} onPress={() => select(item)} />)}
@@ -33,6 +37,7 @@ function TypePicker({ type, select }) {
 }
 
 function CategoryManager() {
+  const {s, prefs, money, tint} = useUI(styles);
   const {catalog, manage, records, saving} = useTransactions();
   const [type, select] = useState('expense');
   const [draft, edit] = useState(null);
@@ -56,15 +61,15 @@ function CategoryManager() {
       onPress={() => edit({type,name:'',icon:icons[8],color:colors[0]})}/>
     {options.map(c => <Pressable accessibilityRole="button" key={c.id} style={[s.card,s.row]}
       onPress={() => edit(c)}>
-      <Text style={[s.label,{color:c.color,flex:1}]}>{c.icon}  {c.name}</Text>
+      <Text style={[s.label,{color:tint(c.color),flex:1}]}>{c.icon}  {c.name}</Text>
       <Text style={s.meta}>Edit</Text>
     </Pressable>)}
     {draft && <Modal onRequestClose={() => !saving && edit(null)} animationType="slide">
       <View style={s.page} pointerEvents={saving ? 'none' : 'auto'}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[s.content,{paddingBottom:80}]}>
           <Text style={s.heading}>{draft.id ? 'Edit' : 'New'} {type} category</Text>
-          <TextInput style={[s.input,{color:draft.color}]} value={draft.name} maxLength={30}
-            accessibilityLabel="Category name" placeholder="Category name" placeholderTextColor="#64748B"
+          <TextInput style={[s.input,{color:tint(draft.color)}]} value={draft.name} maxLength={30}
+            accessibilityLabel="Category name" placeholder="Category name" placeholderTextColor={tint('#475569')}
             onChangeText={name => edit({...draft,name})}/>
           <Text style={s.label}>Icon</Text>
           <View style={s.row}>{icons.map(icon => <Choice key={icon} label={icon}
@@ -92,19 +97,20 @@ function CategoryManager() {
   </>;
 }
 function CategoryDropdown({ options, value, onSelect }) {
+  const {s, prefs, money, tint} = useUI(styles);
   const current = options.find(c=>c.name===value);
   const [open, setOpen] = useState(false);
   return <View style={s.dropdown}>
     <Pressable accessibilityRole="combobox" accessibilityLabel={'Category, ' + value}
       accessibilityState={{expanded:open}} style={s.option} onPress={() => setOpen(!open)}>
-      <Text style={[s.label,{color:current.color,flex:1}]}>{current.icon}  {value}</Text>
+      <Text style={[s.label,{color:tint(current.color),flex:1}]}>{current.icon}  {value}</Text>
       <Text style={s.label}>{open ? '▲' : '▼'}</Text>
     </Pressable>
     {open && options.map(item => (
       <Pressable key={item.id} accessibilityRole="button" accessibilityState={{selected:item.name === value}}
         style={({pressed}) => [s.option, s.divider, (pressed || item.name === value) && s.highlight]}
         onPress={() => { onSelect(item.name); setOpen(false); }}>
-        <Text style={[s.label,{color:item.color,flex:1}]}>{item.icon}  {item.name}</Text>
+        <Text style={[s.label,{color:tint(item.color),flex:1}]}>{item.icon}  {item.name}</Text>
         {item.name === value && <Text style={s.income}>✓</Text>}
       </Pressable>
     ))}
@@ -112,6 +118,7 @@ function CategoryDropdown({ options, value, onSelect }) {
 }
 
 function Entry({ saved, month, original }) {
+  const {s, prefs, money, tint} = useUI(styles);
   const { save, saving, catalog } = useTransactions();
   const options = kind => catalog.filter(c=>c.type===kind);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -135,9 +142,9 @@ function Entry({ saved, month, original }) {
     <TypePicker type={type} select={next => {
       if (next !== type) { setType(next); setCategory(options(next)[0].name); }
     }} />
-    <Text style={s.heading}>Amount in NPR</Text>
-    <TextInput style={s.input} accessibilityLabel="Amount in NPR" keyboardType="decimal-pad"
-      placeholder="0.00" placeholderTextColor="#64748B" value={amount}
+    <Text style={s.heading}>Amount in {prefs.currency}</Text>
+    <TextInput style={s.input} accessibilityLabel={'Amount in '+prefs.currency} keyboardType="decimal-pad"
+      placeholder="0.00" placeholderTextColor={tint('#475569')} value={amount}
       onChangeText={v => {setAmount(v); setError(false);}} />
     {error && <Text accessibilityLiveRegion="polite" style={s.expense}>Enter a positive amount with up to 10 digits and 2 decimal places.</Text>}
     <Text style={s.heading}>Transaction date</Text>
@@ -153,19 +160,21 @@ function Entry({ saved, month, original }) {
 }
 
 function List({ rows, open }) {
-  if (!rows.length) return <Text style={s.card}>No transactions yet</Text>;
+  const {s, prefs, money, tint} = useUI(styles);
+  if (!rows.length) return <Text style={[s.card,s.body]}>No transactions yet</Text>;
   const Card = open ? Pressable : View;
   return rows.map(row => <Card onPress={open ? () => open(row) : undefined} accessibilityRole={open ? "button" : undefined} key={row.id || row.category} style={[s.card,s.row]}>
     <View style={{flex:1}}>
-      <Text style={[s.label,{color:row.color}]}>{row.icon} {row.category}</Text>
+      <Text style={[s.label,{color:tint(row.color)}]}>{row.icon} {row.category}</Text>
       {row.createdAt && <Text style={s.meta}>{row.date}</Text>}
-      {!!row.note && <Text>{row.note}</Text>}
+      {!!row.note && <Text style={s.body}>{row.note}</Text>}
     </View>
     <Text style={[s.amount,s[row.type]]}>{row.type === 'expense' ? '−' : row.type ? '+' : ''}{money(row.paisa)}</Text>
   </Card>);
 }
 
 function History({ records, month, change, open }) {
+  const {s, prefs, money, tint} = useUI(styles);
   const [query, search] = useState('');
   const [type, filter] = useState('all');
   const [range, setRange] = useState(null);
@@ -183,18 +192,19 @@ function History({ records, month, change, open }) {
       <Text style={s.label}>Through</Text>
       <DateField date={range.to} select={to => setRange({...range,to})}/>
     </> : <MonthBar month={month} change={change}/>}
-    <TextInput style={s.input} value={query} onChangeText={search} placeholderTextColor="#64748B"
+    <TextInput style={s.input} value={query} onChangeText={search} placeholderTextColor={tint('#475569')}
       placeholder="Search category or note" accessibilityLabel="Search history"/>
     <View style={s.row}>
       {['all','income','expense'].map(item => <Choice key={item} active={type === item}
         label={item[0].toUpperCase()+item.slice(1)} onPress={() => filter(item)}/>)}
     </View>
     {invalid ? <Text style={s.expense}>End date must be on or after the start date.</Text>
-      : rows.length ? <List rows={rows} open={open}/> : <Text style={s.card}>No matching transactions</Text>}
+      : rows.length ? <List rows={rows} open={open}/> : <Text style={[s.card,s.body]}>No matching transactions</Text>}
   </>;
 }
 
 function Details({ row, close, saved }) {
+  const {s, prefs, money, tint} = useUI(styles);
   const { remove, saving } = useTransactions();
   const [editing, edit] = useState(false);
   function confirm() {
@@ -230,7 +240,74 @@ export default function App() {
   return <TransactionProvider><Tracker /></TransactionProvider>;
 }
 
+function Preferences({month,change}) {
+  const {s,prefs,tint} = useUI(styles);
+  const {configure} = useTransactions();
+  const [name,setName] = useState(prefs.name);
+  const [currency,setCurrency] = useState(prefs.currency);
+  const [dark,setDark] = useState(prefs.dark);
+  const [amount,setAmount] = useState('');
+  useEffect(() => {
+    setName(prefs.name);
+    setCurrency(prefs.currency);
+    setDark(prefs.dark);
+  },[prefs]);
+  useEffect(() => {
+    setAmount(prefs.budgets[month] ? (prefs.budgets[month]/100).toFixed(2) : '');
+  },[prefs,month]);
+  async function apply() {
+    const budgets = {...prefs.budgets};
+    if (!amount.trim()) delete budgets[month];
+    else {
+      const limit = parseAmount(amount);
+      if (!limit) return Alert.alert('Enter a positive budget with up to two decimal places.');
+      budgets[month] = limit;
+    }
+    try {
+      if (await configure({name:name.trim(),currency,dark,budgets})) Alert.alert('Settings saved');
+    } catch { Alert.alert('Unable to save settings','Check available device storage.'); }
+  }
+  return <>
+    <Text style={s.heading}>Display name</Text>
+    <TextInput style={s.input} value={name} onChangeText={setName} maxLength={40}
+      accessibilityLabel="Display name" placeholder="Your name (optional)" placeholderTextColor={tint('#475569')}/>
+    <Text style={s.heading}>Appearance</Text>
+    <View style={s.row}>
+      <Choice label="Light" active={!dark} onPress={() => setDark(false)}/>
+      <Choice label="Dark" active={dark} onPress={() => setDark(true)}/>
+    </View>
+    <Text style={s.heading}>Currency</Text>
+    <Text style={s.meta}>Changes the label for all amounts, including past entries. No exchange rate is applied.</Text>
+    <View style={s.row}>{currencies.map(code =>
+      <Choice key={code} active={code === currency} label={code} onPress={() => setCurrency(code)}/>)}</View>
+    <Text style={s.heading}>Monthly expense budget</Text>
+    <MonthBar month={month} change={change}/>
+    <TextInput style={s.input} value={amount} onChangeText={setAmount} keyboardType="decimal-pad"
+      accessibilityLabel={'Budget for '+month} placeholder={'Limit in '+currency} placeholderTextColor={tint('#475569')}/>
+    <Text style={s.meta}>Save before changing months. Clear the amount and save to remove this month's limit.</Text>
+    <Choice label="Save settings" active onPress={apply}/>
+  </>;
+}
+
+function Budget({data,setup}) {
+  const {s,prefs,money,tint} = useUI(styles);
+  const limit = prefs.budgets[data.current.key];
+  const spent = data.current.expense;
+  const status = progress(limit,spent);
+  if (!status) return <Choice label="Set a monthly budget" onPress={setup}/>;
+  const color = tint(status.over ? '#BE123C' : '#0F766E');
+  return <Pressable accessibilityRole="button" style={s.card} onPress={setup}>
+    <Text style={s.label}>Monthly budget · {status.percent.toFixed(1)}% used</Text>
+    <Text style={s.meta}>{money(spent)} of {money(limit)}</Text>
+    <View style={{backgroundColor:tint('#EDF2F5'),borderRadius:6,height:9}}>
+      <View style={{backgroundColor:color,borderRadius:6,height:9,width:Math.min(100,status.percent)+'%'}}/>
+    </View>
+    <Text style={[s.label,{color}]}>{status.over ? 'Over budget by ' + money(-status.remaining) :
+      status.remaining === 0 ? 'Budget reached' : money(status.remaining) + ' remaining'}</Text>
+  </Pressable>;
+}
 function Tracker() {
+  const {s, prefs, money, tint} = useUI(styles);
   const [selected, open] = useState(null);
   const [tab, go] = useState('Home');
   const { records: allRecords, saving } = useTransactions();
@@ -252,12 +329,13 @@ function Tracker() {
       open(null);
       if (date.slice(0,7) !== month) {setMonth(date.slice(0,7)); go("Home");}
     }}/>}
-    <StatusBar barStyle="dark-content" />
+    <StatusBar barStyle={prefs.dark ? 'light-content' : 'dark-content'} />
     <ScrollView key={tab} keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
       <Text style={s.brand}>EXPENSE TRACKER</Text>
+      {tab === 'Home' && !!prefs.name && <Text style={s.label}>Hello, {prefs.name}</Text>}
       <Text style={s.title}>{tab === 'Home' ? 'Overview' : tab === 'Add' ? 'New transaction' : tab}</Text>
       {['Home','Reports'].includes(tab) && <MonthBar month={month} change={setMonth}/>}
-      {tab === 'Home' && <><Summary data={data}/><Text style={s.heading}>Recent transactions</Text><List rows={records.slice(0,5)} open={open}/></>}
+      {tab === 'Home' && <><Summary data={data}/><Budget data={data} setup={() => go('Settings')}/><Text style={s.heading}>Recent transactions</Text><List rows={records.slice(0,5)} open={open}/></>}
       {tab === 'History' && <History records={allRecords} month={month} change={setMonth} open={open}/>}
       {tab === 'Add' && <Entry month={month} saved={date => {setMonth(date.slice(0,7)); go('Home');}}/>}
       {tab === 'Reports' && <>
@@ -268,10 +346,10 @@ function Tracker() {
         <Categories data={data} type={type}/>
       </>}
       {tab === 'Settings' && <>
+        <Preferences month={month} change={setMonth}/>
         <BackupPanel/>
         <CategoryManager/>
-        <Text style={s.card}>Currency · Nepalese rupee (NPR)</Text>
-        <Text style={s.card}>Stored on this device only. Clearing app data or uninstalling removes your transactions.</Text>
+        <Text style={[s.card,s.body]}>Stored on this device only. Clearing app data or uninstalling removes your transactions.</Text>
       </>}
     </ScrollView>
     <View style={s.nav}>{tabs.map(item => <Choice tab key={item} label={item}
@@ -279,7 +357,8 @@ function Tracker() {
   </View>;
 }
 
-const s = StyleSheet.create({
+const styles = StyleSheet.create({
+  body:{color:'#0F172A'},
   dropdown:{backgroundColor:'white',borderRadius:14,overflow:'hidden'},
   option:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',minHeight:48,paddingHorizontal:16},
   divider:{borderTopWidth:1,borderTopColor:'#F1F5F9'},
@@ -288,7 +367,7 @@ const s = StyleSheet.create({
   content:{padding:18,gap:12},
   brand:{color:teal,fontWeight:'700',letterSpacing:2},
   title:{fontSize:32,fontWeight:'800',color:'#0F172A'},
-  heading:{fontSize:18,fontWeight:'700',marginTop:10},
+  heading:{color:'#0F172A',fontSize:18,fontWeight:'700',marginTop:10},
   row:{flexDirection:'row',alignItems:'center',flexWrap:'wrap',gap:8},
   hero:{backgroundColor:'#115E59',padding:22,borderRadius:22,gap:8},
   white:{color:'white'},
@@ -303,6 +382,7 @@ const s = StyleSheet.create({
   nav:{flexDirection:'row',backgroundColor:'white',padding:6,paddingBottom:48},
   tab:{flex:1,paddingHorizontal:0}
 });
+
 
 
 
